@@ -1,3 +1,4 @@
+local context = require("ai.prompt.context")
 local decoration = require("ai.ui.decoration")
 local prompt = require("ai.prompt")
 local selection = require("ai.selection")
@@ -20,11 +21,16 @@ return function()
 
 	local finished = false
 
-	local running =
-		task.start(prompt.coalesce({ sel.text, templates.replace }), "plan", {
+	local running = task.start(
+		prompt.coalesce({
+			sel.text,
+			templates.replace,
+			context.location(),
+		}),
+		"read",
+		{
 			on_text = function(_, text, first)
-				-- an empty chunk would leave the selection looking deleted
-				if text == "" or selection.is_empty(sel) then
+				if selection.is_empty(sel) then
 					return
 				end
 				if first then
@@ -42,7 +48,9 @@ return function()
 				end
 				t.close()
 			end,
-		}, sel)
+		},
+		sel
+	)
 
 	if not running then
 		return

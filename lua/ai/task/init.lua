@@ -16,7 +16,7 @@ local M = {}
 ---@field close fun() Tears down selection and deferred teardowns
 
 ---@class ai.task.PromptHandlers
----@field on_text? fun(task: ai.Task, text: string, first: boolean) answer chunk and boolean indicating if it is the first chunk in the response
+---@field on_text? fun(task: ai.Task, text: string, first: boolean) answer chunk, first is true when the answer starts or restarts after a tool call
 ---@field on_thought? fun(task: ai.Task, text: string) reasoning chunk
 ---@field on_tool? fun(task: ai.Task, tool: table) tool call started or updated
 ---@field done fun(task: ai.Task, stop_reason: string?, err: table?) turn finished
@@ -39,12 +39,12 @@ end
 
 ---Runs a prompt on the selected agent
 ---@param text string
----@param mode string
+---@param access ai.Access
 ---@param handlers ai.task.PromptHandlers
 ---@param selection ai.Selection? the turn can be cancelled from here
 ---@param type string?
 ---@return ai.Task? task
-function M.start(text, mode, handlers, selection, type)
+function M.start(text, access, handlers, selection, type)
 	local task = --[[@as ai.Task]]
 		{
 			selection = selection,
@@ -100,7 +100,7 @@ function M.start(text, mode, handlers, selection, type)
 
 	agent.prompt(
 		text,
-		mode,
+		access,
 		vim.tbl_extend("force", handlers, {
 			on_text = function(...)
 				if handlers.on_text then

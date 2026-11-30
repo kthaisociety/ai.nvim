@@ -1,6 +1,8 @@
 local acp = require("ai.agent.acp")
 local config = require("ai.config")
+local harness = require("ai.agent.harness")
 local state = require("ai.agent.state")
+local system = require("ai.prompt.system")
 
 local M = {}
 
@@ -19,8 +21,11 @@ function M.create_agent(on_ready)
 
 	local agent
 	agent = acp.init(
-		cfg.cmd,
-		cfg.model,
+		vim.tbl_extend("force", harness.get(), {
+			model = cfg.model,
+			effort = cfg.effort,
+			system = system,
+		}),
 
 		-- on ready
 		function(_, err)

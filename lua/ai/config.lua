@@ -1,8 +1,9 @@
 local M = {}
 
 M.defaults = {
-	cmd = { "opencode", "acp" },
-	model = "opencode/big-pickle",
+	harness = "opencode",
+	model = "opencode/deepseek-v4.1-flash-free",
+	effort = "high",
 	animations = true,
 	indicator_order = "created",
 	decoration_virt_lines = false,
