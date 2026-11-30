@@ -118,9 +118,26 @@ end
 ---Deletes the selection into the unnamed register
 ---@param selection ai.Selection
 function M.cut(selection)
-	vim.fn.setreg('"', selection.text, selection.mode)
 	local current = mark.get(selection)
-	if current and selection.mode == "V" then
+	if not current then
+		return
+	end
+	-- a reload keeps the mark's rows, not its text
+	local ok, lines = pcall(
+		vim.api.nvim_buf_get_text,
+		selection.buffer,
+		current[1],
+		current[2],
+		current[3].end_row,
+		current[3].end_col,
+		{}
+	)
+	if not ok or table.concat(lines, "\n") ~= selection.text then
+		vim.notify("ai.nvim: prompt moved, not cut", vim.log.levels.WARN)
+		return
+	end
+	vim.fn.setreg('"', selection.text, selection.mode)
+	if selection.mode == "V" then
 		vim.api.nvim_buf_set_lines(
 			selection.buffer,
 			current[1],
@@ -128,7 +145,7 @@ function M.cut(selection)
 			false,
 			{}
 		)
-	elseif current then
+	else
 		M.write(selection, "")
 	end
 end

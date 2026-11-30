@@ -10,6 +10,8 @@ return function(cut)
 	end
 	task.start(sel.text, "build", {
 		done = function(t, _, err)
+			-- the agent writes to disk, not to buffers
+			vim.cmd.checktime()
 			if cut and not selection.is_empty(sel) then
 				selection.cut(sel)
 			end
