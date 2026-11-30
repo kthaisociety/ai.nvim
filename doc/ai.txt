@@ -6,14 +6,22 @@ Requires Neovim >= 0.10 and an ACP agent. Verify with |:checkhealth| ai.
 SETUP                                                             *ai-setup*
 >lua
     require("ai").setup({
-      cmd = { "opencode", "acp" },   -- starts the ACP agent
-      model = "opencode/big-pickle",
+      harness = "opencode",          -- preset name or table, see below
+      model = "opencode/deepseek-v4.1-flash-free",
+      effort = "high",
       animations = true,
       indicator_order = "created",   -- or "id"
       decoration_virt_lines = false, -- responses as virtual lines
       hints = false,                 -- usage hints in explanations
       keymaps = true,                -- see |ai-keymaps|
     })
+<
+
+Any other ACP agent works as a harness table: >lua
+    harness = {
+      cmd = { "claude-agent-acp" },
+      modes = { read = "plan", write = "default" }, -- the agent's mode ids
+    }
 <
 ==============================================================================
 KEYMAPS                                                         *ai-keymaps*

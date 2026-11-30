@@ -2,9 +2,10 @@ local M = {}
 
 -- closure of a running process and RPC ops
 ---@param cmd string[]
+---@param env? table<string, string> added to the inherited environment
 ---@param on_msg fun(method: string, params: table?): table?
 ---@param on_exit? fun(code: integer, signal: integer) called after the process ends
-function M.init(cmd, on_msg, on_exit)
+function M.init(cmd, env, on_msg, on_exit)
 	local proc, id, pending, buf = nil, 0, {}, ""
 
 	-- helper to write JSON RPC to process stdin
@@ -63,6 +64,7 @@ function M.init(cmd, on_msg, on_exit)
 	-- initialize the process
 	proc = vim.system(cmd, {
 		stdin = true,
+		env = env,
 		stdout = function(_, data)
 			if not data then
 				return

@@ -30,13 +30,23 @@ Defaults:
 
 ```lua
 {
-  cmd = { "opencode", "acp" },
-  model = "opencode/big-pickle",
+  harness = "opencode",
+  model = "opencode/deepseek-v4.1-flash-free", -- nil uses the harness default
+  effort = "high", -- nil uses the model default
   animations = true,
   indicator_order = "created", -- or "id"
   decoration_virt_lines = false,
   hints = false,
   keymaps = true, -- false to map require("ai.ops") yourself
+}
+```
+
+Any other ACP agent works as a `harness` table:
+
+```lua
+harness = {
+  cmd = { "claude-agent-acp" },
+  modes = { read = "plan", write = "default" }, -- the agent's mode ids
 }
 ```
 
