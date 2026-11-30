@@ -1,3 +1,5 @@
+local context = require("ai.prompt.context")
+local prompt = require("ai.prompt")
 local selection = require("ai.selection")
 local task = require("ai.task")
 
@@ -8,7 +10,7 @@ return function(cut)
 	if not sel then
 		return
 	end
-	task.start(sel.text, "build", {
+	task.start(prompt.coalesce({ sel.text, context.location() }), "write", {
 		done = function(t, _, err)
 			-- the agent writes to disk, not to buffers
 			vim.cmd.checktime()

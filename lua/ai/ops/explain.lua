@@ -1,4 +1,5 @@
 local config = require("ai.config")
+local context = require("ai.prompt.context")
 local decoration = require("ai.ui.decoration")
 local float = require("ai.ui.float")
 local prompt = require("ai.prompt")
@@ -34,14 +35,20 @@ return function()
 		spin = true,
 	}
 
-	local running =
-		task.start(prompt.coalesce({ sel.text, templates.explain }), "plan", {
-			on_text = function(t, chunk)
-				if chunk == "" or selection.is_empty(sel) then
+	local running = task.start(
+		prompt.coalesce({
+			sel.text,
+			templates.explain,
+			context.location(),
+		}),
+		"read",
+		{
+			on_text = function(t, chunk, first)
+				if selection.is_empty(sel) then
 					return
 				end
 
-				t.response = t.response .. chunk
+				t.response = (first and "" or t.response) .. chunk
 				local width = text.text_area_width(sel.buffer)
 				local lines =
 					text.wrap_to_lines(t.response, width, PREVIEW_LINES)
@@ -61,7 +68,10 @@ return function()
 					t.close()
 				end
 			end,
-		}, sel, TYPE)
+		},
+		sel,
+		TYPE
+	)
 
 	if not running then
 		return

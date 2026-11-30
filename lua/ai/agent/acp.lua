@@ -2,15 +2,36 @@ local rpc = require("ai.agent.rpc")
 
 local M = {}
 
----@param cmd string[] command to start the process (i.e. `opencode acp`)
----@param model string i.e. opencode/big-pickle
+---@alias ai.Access "read"|"write"
+
+-- tool kinds a read turn must not run
+local WRITE_KINDS = {
+	edit = true,
+	delete = true,
+	move = true,
+	execute = true,
+	switch_mode = true,
+}
+
+---@class ai.acp.Opts
+---@field cmd string[] command to start the process (i.e. `opencode acp`)
+---@field env? table<string, string> extra process environment
+---@field model? string i.e. opencode/big-pickle
+---@field effort? string i.e. high
+---@field modes table<ai.Access, string> agent mode id per access
+---@field system string appended to the system prompt if the agent supports it
+
+---@param opts ai.acp.Opts
 ---@param ready_cb fun(agent: table?, err: table?) called when the session is ready
 ---@param exit_cb? fun(code: integer, signal: integer) called after the process ends
 ---@param on_status fun(status: string) called on every status change
-function M.init(cmd, model, ready_cb, exit_cb, on_status)
+function M.init(opts, ready_cb, exit_cb, on_status)
 	local client
 	local session_id
+	local config_ids = {} -- config option id per category
+	local has_modes -- legacy session/set_mode fallback
 	local current -- handlers of the running turn
+	local access -- access of the running turn
 	local chunk_count = 0 -- keep track of the number or chunks
 	local status -- initializing, idle, running, done, dead
 
@@ -33,12 +54,17 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 		local kind = update.sessionUpdate
 		local content = update.content
 		local is_text = content and content.type == "text"
-		if kind == "agent_message_chunk" and is_text then
+		-- an empty first chunk would clear the answer with nothing to show
+		if kind == "agent_message_chunk" and is_text and content.text ~= "" then
 			chunk_count = chunk_count + 1
 			emit("on_text", content.text, chunk_count == 1)
 		elseif kind == "agent_thought_chunk" and is_text then
 			emit("on_thought", content.text)
 		elseif kind == "tool_call" or kind == "tool_call_update" then
+			-- text before a tool call is narration, the answer comes after
+			if kind == "tool_call" then
+				chunk_count = 0
+			end
 			emit("on_tool", update)
 		end
 	end
@@ -47,9 +73,13 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 		if method == "session/update" then
 			on_update(params.update)
 		elseif method == "session/request_permission" then
-			-- rpc replies synchronously, so tools are approved without asking
+			-- rpc replies synchronously, so the user is never asked
+			local want = access == "read"
+					and WRITE_KINDS[params.toolCall.kind]
+					and "reject_once"
+				or "allow_once"
 			for _, option in ipairs(params.options) do
-				if option.kind == "allow_once" then
+				if option.kind == want then
 					return {
 						outcome = {
 							outcome = "selected",
@@ -62,15 +92,42 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 		end
 	end
 
-	---@param id string config option id (i.e. model, mode)
-	local function set_config(id, value, done)
-		client.request("session/set_config_option", {
-			sessionId = session_id,
-			configId = id,
-			value = value,
-		}, function(_, err)
+	-- options come and go with the model, i.e. effort
+	local function index_config(options)
+		config_ids = {}
+		for _, option in ipairs(options) do
+			if option.category then
+				config_ids[option.category] = option.id
+			end
+		end
+	end
+
+	---@param category string config option category (i.e. model, mode)
+	---@param value string? nil keeps the agent's choice
+	local function set_config(category, value, done)
+		local function reply(res, err)
+			if res and res.configOptions then
+				index_config(res.configOptions)
+			end
 			done(err)
-		end)
+		end
+		if not value then
+			done()
+		elseif config_ids[category] then
+			client.request("session/set_config_option", {
+				sessionId = session_id,
+				configId = config_ids[category],
+				value = value,
+			}, reply)
+		elseif category == "mode" and has_modes then
+			client.request(
+				"session/set_mode",
+				{ sessionId = session_id, modeId = value },
+				reply
+			)
+		else
+			done({ message = "agent has no " .. category .. " option" })
+		end
 	end
 
 	local function finish_turn()
@@ -88,15 +145,15 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 	end
 
 	---@class ai.PromptHandlers
-	---@field on_text? fun(text: string, first: boolean) answer chunk and boolean indicating if it is the first chunk in the response
+	---@field on_text? fun(text: string, first: boolean) answer chunk, first is true when the answer starts or restarts after a tool call
 	---@field on_thought? fun(text: string) reasoning chunk
 	---@field on_tool? fun(tool: table) tool call started or updated
 	---@field done fun(stop_reason: string?, err: table?) turn finished
 
 	---@param text string
-	---@param mode string capabilities
+	---@param turn_access ai.Access
 	---@param handlers ai.PromptHandlers
-	local function prompt(text, mode, handlers)
+	local function prompt(text, turn_access, handlers)
 		if status == "running" then
 			return handlers.done(nil, { message = "prompt already running" })
 		end
@@ -105,8 +162,9 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 		end
 		set_status("running")
 		current = handlers
+		access = turn_access
 		chunk_count = 0
-		set_config("mode", mode, function(mode_err)
+		set_config("mode", opts.modes[turn_access], function(mode_err)
 			if mode_err then
 				finish_turn()
 				return handlers.done(nil, mode_err)
@@ -139,7 +197,7 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 	end
 
 	---@class ai.Agent
-	---@field prompt fun(text: string, mode: string, handlers: ai.PromptHandlers)
+	---@field prompt fun(text: string, access: ai.Access, handlers: ai.PromptHandlers)
 	---@field cancel fun() stop the current stream
 	---@field stop fun() shut the agent process down
 	---@field status fun(): "initializing"|"idle"|"running"|"done"|"dead"
@@ -152,7 +210,7 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 		status = get_status,
 	}
 
-	client = rpc.init(cmd, on_msg, function(code, signal)
+	client = rpc.init(opts.cmd, opts.env, on_msg, function(code, signal)
 		set_status("dead")
 		current = nil
 		if exit_cb then
@@ -168,24 +226,43 @@ function M.init(cmd, model, ready_cb, exit_cb, on_status)
 			if err then
 				return fail(err)
 			end
-			client.request(
-				"session/new",
-				{ cwd = vim.fn.getcwd(), mcpServers = {} },
-				function(res, session_err)
-					if session_err then
-						return fail(session_err)
-					end
-					session_id = res.sessionId
-					agent.capabilities = capabilities
-					set_config("model", model, function(model_err)
-						if model_err then
-							return fail(model_err)
-						end
-						set_status("idle")
-						ready_cb(agent)
-					end)
+			client.request("session/new", {
+				cwd = vim.fn.getcwd(),
+				mcpServers = {},
+				systemPrompt = vim.tbl_get(
+					capabilities,
+					"agentCapabilities",
+					"sessionCapabilities",
+					"systemPrompt"
+				) and {
+					mode = "append",
+					content = { { type = "text", text = opts.system } },
+				} or nil,
+			}, function(res, session_err)
+				if session_err then
+					return fail(session_err)
 				end
-			)
+				session_id = res.sessionId
+				index_config(res.configOptions or {})
+				has_modes = res.modes ~= nil
+				agent.capabilities = capabilities
+				set_config("model", opts.model, function(model_err)
+					if model_err then
+						return fail(model_err)
+					end
+					set_config(
+						"thought_level",
+						opts.effort,
+						function(effort_err)
+							if effort_err then
+								return fail(effort_err)
+							end
+							set_status("idle")
+							ready_cb(agent)
+						end
+					)
+				end)
+			end)
 		end
 	)
 
