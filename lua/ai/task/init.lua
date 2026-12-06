@@ -197,6 +197,14 @@ function M.schedule(text, access, handlers, opts)
 	task._agent = agent
 	task._agent_id = agent_id
 
+	local status = agent.status()
+	-- a queued task only starts when a running one finishes, so waiting on an
+	-- agent that is still coming up, or is gone, would wait forever
+	if status ~= "idle" and status ~= "done" and status ~= "running" then
+		reject("agent is " .. status)
+		return nil
+	end
+
 	registry.add(task)
 
 	if selection and decoration_opts then
@@ -255,13 +263,12 @@ function M.schedule(text, access, handlers, opts)
 		)
 	end
 
-	local status = agent.status()
-	if status == "idle" or status == "done" then
-		task._start()
-	else
+	if status == "running" then
 		-- the agent is busy, the turn runs when it hands the agent over
 		queued = true
 		enqueue_task(task)
+	else
+		task._start()
 	end
 
 	return task

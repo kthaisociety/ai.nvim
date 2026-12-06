@@ -6,7 +6,7 @@ M.defaults = {
 	effort = "high",
 	animations = true,
 	indicator_order = "created",
-	decoration_virt_lines = false,
+	decoration_virt_lines = true,
 	hints = false,
 	keymaps = true,
 }
