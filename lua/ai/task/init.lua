@@ -1,5 +1,7 @@
 local agents = require("ai.agent")
+local decoration = require("ai.ui.decoration")
 local mark = require("ai.selection.mark")
+local queue = require("ai.queue")
 local registry = require("ai.task.registry")
 local selection_lib = require("ai.selection")
 local state = require("ai.agent.state")
@@ -8,18 +10,93 @@ local M = {}
 
 ---@class ai.Task
 ---@field selection ai.Selection? Selection associated with task
+---@field decoration_opts ai.decoration.Opts? Options the decoration draws next frame
 ---@field _agent ai.Agent Private field of agent working on this task. Call cancel_agent to cancel (not agent.cancel)
+---@field _agent_id integer Private field of the agent's id, the task queues on it
+---@field _queue_node ai.queue.Node<ai.Task>? Set while the task waits for a busy agent
+---@field _start fun() Prompts the agent, idempotent. Called when the agent frees up
 ---@field response string Accumulated response text
 ---@field type string? Caller defined type to determine if this task belongs to caller
 ---@field cancel_agent fun() Cancels this task's agent. Safe to call more than once.
----@field defer fun(teardown: fun()) Runs teardown when the task closes
----@field close fun() Tears down selection and deferred teardowns
+---@field close fun() Tears down selection and decoration. Safe to call twice
+
+---@class ai.task.Opts
+---@field selection? ai.Selection the turn can be cancelled from here, and the
+---task takes it over: the mark is released by close, or right away when the
+---task cannot be scheduled
+---@field decoration? ai.decoration.Opts drawn for as long as the task lives
+---@field type? string caller defined type
 
 ---@class ai.task.PromptHandlers
 ---@field on_text? fun(task: ai.Task, text: string, first: boolean) answer chunk, first is true when the answer starts or restarts after a tool call
 ---@field on_thought? fun(task: ai.Task, text: string) reasoning chunk
 ---@field on_tool? fun(task: ai.Task, tool: table) tool call started or updated
 ---@field done fun(task: ai.Task, stop_reason: string?, err: table?) turn finished
+---@field on_close? fun(task: ai.Task) the task is closing, once. Runs while the
+---selection is still there, so it can write to it, and whether or not the turn
+---ever finished
+
+--- Agent id -> Task queue
+---@type table<integer, ai.Queue<ai.Task>>
+local task_queues = {}
+
+---@param q ai.Queue<ai.Task>
+local function update_queue_pos_virt_lines(q)
+	for i, task in q:iter() do
+		if task.decoration_opts then
+			local text
+			if i == 1 then
+				text = "Next up for agent " .. task._agent_id
+			else
+				-- the task at the front waits on the running turn, so the
+				-- count includes it
+				text = ("Waiting on agent %d, %d tasks ahead"):format(
+					task._agent_id,
+					i
+				)
+			end
+			task.decoration_opts.virt_lines = { text }
+			-- a waiting task is not working, so it does not spin
+			task.decoration_opts.spin = false
+		end
+	end
+end
+
+---@param task ai.Task
+local function enqueue_task(task)
+	local q = task_queues[task._agent_id]
+	if not q then
+		q = queue.new()
+		task_queues[task._agent_id] = q
+	end
+	task._queue_node = q:enqueue(task)
+	update_queue_pos_virt_lines(q)
+end
+
+---@param agent_id integer
+---@return ai.Task? task next up
+local function task_queue_pop(agent_id)
+	local q = task_queues[agent_id]
+	if not q then
+		return nil
+	end
+	local task = q:pop()
+	if task then
+		task._queue_node = nil
+		update_queue_pos_virt_lines(q)
+	end
+	return task
+end
+
+---@param task ai.Task
+local function remove_task_from_queue(task)
+	local q = task_queues[task._agent_id]
+	if q and task._queue_node then
+		q:remove(task._queue_node)
+		task._queue_node = nil
+		update_queue_pos_virt_lines(q)
+	end
+end
 
 ---Finds the overlapping selection marks in the selection and if any of them
 ---has an associated task returns false, otherwise true. A nil selection returns true
@@ -37,51 +114,73 @@ local function can_start_task(selection)
 	return true
 end
 
----Runs a prompt on the selected agent
+---Runs a prompt on the selected agent, or queues it when the agent is busy
 ---@param text string
 ---@param access ai.Access
 ---@param handlers ai.task.PromptHandlers
----@param selection ai.Selection? the turn can be cancelled from here
----@param type string?
+---@param opts ai.task.Opts?
 ---@return ai.Task? task
-function M.start(text, access, handlers, selection, type)
+function M.schedule(text, access, handlers, opts)
+	opts = opts or {}
+	local selection = opts.selection
+	local decoration_opts = opts.decoration
 	local task = --[[@as ai.Task]]
 		{
 			selection = selection,
+			decoration_opts = decoration_opts,
 			response = "",
-			type = type,
+			type = opts.type,
 		}
 
 	local agent
 	-- a finished or rejected turn must not cancel the agent's next turn
 	local finished = false
-	local teardowns = {}
-
-	task.defer = function(teardown)
-		teardowns[#teardowns + 1] = teardown
-	end
+	-- the turn runs at most once, however often the queue offers the agent
+	local started = false
+	-- the queue text replaces the caller's lines while the task waits
+	local queued = false
+	local original_virt_lines = decoration_opts and decoration_opts.virt_lines
+	local original_spin = decoration_opts and decoration_opts.spin
+	local release_decoration
 
 	task.cancel_agent = function()
-		if agent and not finished then
+		-- a queued task never held the agent, cancelling it would stop the
+		-- turn running for some other task
+		if agent and started and not finished then
 			agent.cancel()
 		end
 	end
 
+	-- close runs twice on the cancel path: once from the caller, once from the
+	-- cancelled turn's done, so tear down only on the first call
+	local torn_down = false
+
 	task.close = function()
-		-- teardowns may still write to the selection
-		for _, teardown in ipairs(teardowns) do
-			teardown()
-		end
-		if selection then
-			selection_lib.release(selection)
+		if not torn_down then
+			torn_down = true
+			-- on_close may still write to the selection, so it goes first
+			if handlers.on_close then
+				handlers.on_close(task)
+			end
+			if release_decoration then
+				release_decoration()
+			end
+			if selection then
+				selection_lib.release(selection)
+			end
+			registry.remove(task)
+			remove_task_from_queue(task)
 		end
 		task.cancel_agent()
-		registry.remove(task)
 	end
 
 	local function reject(message)
 		finished = true
 		handlers.done(task, nil, { message = message })
+		-- no task owns the selection now, so nothing else would release it
+		if selection then
+			selection_lib.release(selection)
+		end
 	end
 
 	if not can_start_task(selection) then
@@ -89,40 +188,81 @@ function M.start(text, access, handlers, selection, type)
 		return nil
 	end
 
-	agent = agents.get_agent(state.get_selected())
+	local agent_id = state.get_selected()
+	agent = agent_id and agents.get_agent(agent_id)
 	if not agent then
 		reject("no agent selected")
 		return nil
 	end
 	task._agent = agent
+	task._agent_id = agent_id
 
 	registry.add(task)
 
-	agent.prompt(
-		text,
-		access,
-		vim.tbl_extend("force", handlers, {
-			on_text = function(...)
-				if handlers.on_text then
-					handlers.on_text(task, ...)
-				end
-			end,
-			on_thought = function(...)
-				if handlers.on_thought then
-					handlers.on_thought(task, ...)
-				end
-			end,
-			on_tool = function(...)
-				if handlers.on_tool then
-					handlers.on_tool(task, ...)
-				end
-			end,
-			done = function(...)
-				finished = true
-				handlers.done(task, ...)
-			end,
-		})
-	)
+	if selection and decoration_opts then
+		-- a queued task shows its place in the queue, so draw from here
+		release_decoration = decoration.highlight(selection, function()
+			return task.decoration_opts
+		end)
+	end
+
+	task._start = function()
+		if started then
+			return
+		end
+		started = true
+		remove_task_from_queue(task)
+		if queued and task.decoration_opts then
+			-- the position text is stale the moment the turn starts
+			task.decoration_opts.virt_lines = original_virt_lines or {}
+			task.decoration_opts.spin = original_spin or false
+		end
+		agent.prompt(
+			text,
+			access,
+			vim.tbl_extend("force", handlers, {
+				on_text = function(...)
+					if handlers.on_text then
+						handlers.on_text(task, ...)
+					end
+				end,
+				on_thought = function(...)
+					if handlers.on_thought then
+						handlers.on_thought(task, ...)
+					end
+				end,
+				on_tool = function(...)
+					if handlers.on_tool then
+						handlers.on_tool(task, ...)
+					end
+				end,
+				done = function(...)
+					finished = true
+					-- a handler that throws must not strand the queue, every
+					-- finished turn hands the agent on
+					local ok, err =
+						xpcall(handlers.done, debug.traceback, task, ...)
+					-- the agent is free now (e.g explain task still open but agent done)
+					local next_task = task_queue_pop(task._agent_id)
+					if next_task then
+						next_task._start()
+					end
+					if not ok then
+						vim.notify(tostring(err), vim.log.levels.ERROR)
+					end
+				end,
+			})
+		)
+	end
+
+	local status = agent.status()
+	if status == "idle" or status == "done" then
+		task._start()
+	else
+		-- the agent is busy, the turn runs when it hands the agent over
+		queued = true
+		enqueue_task(task)
+	end
 
 	return task
 end
