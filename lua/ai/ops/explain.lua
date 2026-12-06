@@ -1,6 +1,5 @@
 local config = require("ai.config")
 local context = require("ai.prompt.context")
-local decoration = require("ai.ui.decoration")
 local float = require("ai.ui.float")
 local prompt = require("ai.prompt")
 local selection = require("ai.selection")
@@ -35,7 +34,7 @@ return function()
 		spin = true,
 	}
 
-	local running = task.start(
+	local running = task.schedule(
 		prompt.coalesce({
 			sel.text,
 			templates.explain,
@@ -69,17 +68,12 @@ return function()
 				end
 			end,
 		},
-		sel,
-		TYPE
+		{ selection = sel, decoration = dec_ops, type = TYPE }
 	)
 
 	if not running then
 		return
 	end
-
-	running.defer(decoration.highlight(sel, function()
-		return dec_ops
-	end))
 
 	-- remove explanation when underlying text goes
 	selection.watch(sel, function()

@@ -10,7 +10,7 @@ return function(cut)
 	if not sel then
 		return
 	end
-	task.start(prompt.coalesce({ sel.text, context.location() }), "write", {
+	task.schedule(prompt.coalesce({ sel.text, context.location() }), "write", {
 		done = function(t, _, err)
 			-- the agent writes to disk, not to buffers
 			vim.cmd.checktime()
@@ -22,5 +22,5 @@ return function(cut)
 			end
 			t.close()
 		end,
-	}, sel)
+	}, { selection = sel })
 end

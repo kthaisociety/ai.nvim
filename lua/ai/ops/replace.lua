@@ -1,5 +1,4 @@
 local context = require("ai.prompt.context")
-local decoration = require("ai.ui.decoration")
 local prompt = require("ai.prompt")
 local selection = require("ai.selection")
 local task = require("ai.task")
@@ -21,7 +20,7 @@ return function()
 
 	local finished = false
 
-	local running = task.start(
+	local running = task.schedule(
 		prompt.coalesce({
 			sel.text,
 			templates.replace,
@@ -48,24 +47,19 @@ return function()
 				end
 				t.close()
 			end,
+			-- a cancelled stream leaves no partial answer
+			on_close = function()
+				if not finished and sel.seq and not selection.is_empty(sel) then
+					selection.write(sel, sel.text)
+				end
+			end,
 		},
-		sel
+		{ selection = sel, decoration = dec_ops }
 	)
 
 	if not running then
 		return
 	end
-
-	running.defer(decoration.highlight(sel, function()
-		return dec_ops
-	end))
-
-	-- a cancelled stream leaves no partial answer
-	running.defer(function()
-		if not finished and sel.seq and not selection.is_empty(sel) then
-			selection.write(sel, sel.text)
-		end
-	end)
 
 	-- also fires when undo reverts the stream
 	selection.watch(sel, function()

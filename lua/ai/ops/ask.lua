@@ -17,7 +17,7 @@ return function()
 		return
 	end
 
-	task.start(prompt.coalesce({ context.location(), text }), "write", {
+	task.schedule(prompt.coalesce({ context.location(), text }), "write", {
 		done = function(t, _, err)
 			if err then
 				vim.notify(err.message, vim.log.levels.ERROR)
