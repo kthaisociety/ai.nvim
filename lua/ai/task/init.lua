@@ -30,7 +30,7 @@ local M = {}
 ---@field type? string caller defined type
 ---@field prompt? string what the user asked, defaults to text
 
----@class ai.task.PromptHandlers
+---@class ai.task.TaskHandlers
 ---@field on_start? fun(task: ai.Task) the turn is about to be sent, after any wait in the queue
 ---@field on_text? fun(task: ai.Task, text: string, first: boolean) answer chunk, first is true when the answer starts or restarts after a tool call
 ---@field on_thought? fun(task: ai.Task, text: string) reasoning chunk
@@ -125,7 +125,7 @@ end
 ---Runs a prompt on the selected agent, or queues it when the agent is busy
 ---@param text string
 ---@param access ai.Access
----@param handlers ai.task.PromptHandlers
+---@param handlers ai.task.TaskHandlers
 ---@param opts ai.task.Opts?
 ---@return ai.Task? task
 function M.schedule(text, access, handlers, opts)
