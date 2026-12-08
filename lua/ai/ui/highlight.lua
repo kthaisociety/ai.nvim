@@ -29,6 +29,11 @@ function M.setup()
 		default = true,
 		reverse = true,
 	})
+
+	vim.api.nvim_set_hl(0, "AI_history_prompt", {
+		default = true,
+		link = "CursorLine",
+	})
 end
 
 return M

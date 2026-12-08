@@ -54,7 +54,7 @@ return function()
 				end
 			end,
 		},
-		{ selection = sel, decoration = dec_ops }
+		{ selection = sel, decoration = dec_ops, prompt = sel.text }
 	)
 
 	if not running then

@@ -34,10 +34,12 @@ KEYMAPS                                                         *ai-keymaps*
 <leader>ai      Implement selection or line as prompt.
 <leader>air     Implement and cut the prompt.
 <leader>ax      Explain in virtual text. Again opens a float.
+<leader>ah      Show the selected agent's prompts and answers in a float.
 <C-c>           Cancel agent under cursor.
 
 With `keymaps = false`, map these yourself:
-`require("ai.ops")`: `ask`, `cancel`, `explain`, `implement`, `replace`.
+`require("ai.ops")`: `ask`, `cancel`, `explain`, `history`, `implement`,
+`replace`.
 `require("ai.agent")`: `create_agent()`, `select_agent(n)`, `delete_agent(n)`.
 
  vim:tw=78:ts=8:ft=help:norl:

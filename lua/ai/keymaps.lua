@@ -49,6 +49,10 @@ function M.setup()
 	vim.keymap.set({ "n", "x" }, "<leader>ax", ops.explain, {
 		desc = "(A)gent E(x)plain: Agent explains selection or current line in virtual text. When triggered on an existing explanation it opens the explanation in a floating window.",
 	})
+
+	vim.keymap.set({ "n" }, "<leader>ah", ops.history, {
+		desc = "(A)gent (H)istory: Show the selected agent's prompts and answers in a floating window. Again to focus it.",
+	})
 end
 
 return M
