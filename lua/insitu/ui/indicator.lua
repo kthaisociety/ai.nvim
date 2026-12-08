@@ -148,7 +148,9 @@ local function redraw()
 		total = total + vim.fn.strdisplaywidth(style.label(id))
 	end
 
-	local col = win_width - total
+	-- terminals that extend the last column's color into their padding would
+	-- widen the rightmost label
+	local col = win_width - total - 1
 	if col < 0 then
 		col = 0
 	end
