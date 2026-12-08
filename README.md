@@ -1,4 +1,4 @@
-# ai.nvim
+# insitu
 Neovim plugin to accelerate coding while in complete control.
 
 The point is to accelerate coding using agents while remaining in complete control. This is achieved by not abstracting the coding process with a chat interface. Use keybinds to launch agents to write directly where you are looking, while retaining context of the entire codebase.
@@ -9,20 +9,20 @@ Inspired by [99](https://github.com/ThePrimeagen/99) by ThePrimeagen.
 - Neovim >= 0.10
 - An [ACP](https://agentclientprotocol.com/get-started/introduction) agent, default [OpenCode](https://github.com/anomalyco/opencode)
 
-Verify with `:checkhealth ai`.
+Verify with `:checkhealth insitu`.
 
 ## Install
 lazy.nvim / LazyVim:
 
 ```lua
-{ "kthaisociety/ai.nvim", opts = {} }
+{ "kthaisociety/insitu", opts = {} }
 ```
 
 vim.pack:
 
 ```lua
-vim.pack.add({ "https://github.com/kthaisociety/ai.nvim" })
-require("ai").setup()
+vim.pack.add({ "https://github.com/kthaisociety/insitu" })
+require("insitu").setup()
 ```
 
 ## Configuration
@@ -37,7 +37,7 @@ Defaults:
   indicator_order = "created", -- or "id"
   decoration_virt_lines = false,
   hints = false,
-  keymaps = true, -- false to map require("ai.ops") yourself
+  keymaps = true, -- false to map require("insitu.ops") yourself
 }
 ```
 
@@ -64,7 +64,7 @@ harness = {
 | `<leader>ah` | Show the selected agent's prompts and answers |
 | `<C-c>` | Cancel agent under cursor |
 
-See `:help ai.nvim`.
+See `:help insitu`.
 
 # Development
 

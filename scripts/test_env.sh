@@ -1,1 +1,1 @@
-nvim --cmd "set rtp^=$PWD" -c 'lua require("ai").setup()' tests/fixtures/test.c
+nvim --cmd "set rtp^=$PWD" -c 'lua require("insitu").setup()' tests/fixtures/test.c
