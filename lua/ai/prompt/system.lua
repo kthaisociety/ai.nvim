@@ -16,11 +16,13 @@ A request without an operation line is an ordinary coding task.]]
 		"operations",
 		[[
 - replace: respond with only the text that replaces the selection. The editor inserts your answer verbatim in place of the selection, inside the file. Infer the user's intent: e.g. code with a bug or pseudocode should be replaced with correct code.
-- explain: respond with an extremely concise plain text explanation of the selection. Omit details the user probably doesn't care about. The editor shows it next to the selection.]]
+- explain: respond with an extremely concise plain text explanation of the selection. Omit details the user probably doesn't care about. The editor shows it next to the selection.
+- implement: the selection is an instruction, i.e. a comment, a task, or pseudocode. Carry it out by editing the files directly. Unlike replace, the editor does not insert your answer, so respond with nothing.]]
 	),
 	prompt.clause(
 		"permissions",
 		[[
-During an operation you have read access only. You may read and search the codebase for context. Editing files and running shell commands are denied, so do not try them. The editor applies your answer itself. Write nothing except the final answer.]]
+During replace and explain you have read access only. You may read and search the codebase for context. Editing files and running shell commands are denied, so do not try them. The editor applies your answer itself. Write nothing except the final answer.
+During implement you may edit files and run shell commands.]]
 	),
 })

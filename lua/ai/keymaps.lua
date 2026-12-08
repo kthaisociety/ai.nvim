@@ -51,7 +51,7 @@ function M.setup()
 	})
 
 	vim.keymap.set({ "n" }, "<leader>ah", ops.history, {
-		desc = "(A)gent (H)istory: Show the selected agent's session in a floating window. Again to focus it.",
+		desc = "(A)gent (H)istory: Show the selected agent's prompts and answers in a floating window. Again to focus it.",
 	})
 end
 

@@ -42,12 +42,11 @@ return function()
 		}),
 		"read",
 		{
-			on_text = function(t, chunk, first)
+			on_text = function(t)
 				if selection.is_empty(sel) then
 					return
 				end
 
-				t.response = (first and "" or t.response) .. chunk
 				local width = text.text_area_width(sel.buffer)
 				local lines =
 					text.wrap_to_lines(t.response, width, PREVIEW_LINES)
@@ -68,7 +67,12 @@ return function()
 				end
 			end,
 		},
-		{ selection = sel, decoration = dec_ops, type = TYPE }
+		{
+			selection = sel,
+			decoration = dec_ops,
+			type = TYPE,
+			prompt = sel.text,
+		}
 	)
 
 	if not running then

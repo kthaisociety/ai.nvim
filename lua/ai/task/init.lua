@@ -15,7 +15,9 @@ local M = {}
 ---@field _agent_id integer Private field of the agent's id, the task queues on it
 ---@field _queue_node ai.queue.Node<ai.Task>? Set while the task waits for a busy agent
 ---@field _start fun() Prompts the agent, idempotent. Called when the agent frees up
----@field response string Accumulated response text
+---@field prompt string What the user asked
+---@field location string File relative to the cwd and cursor line, i.e. lua/ai/init.lua:12
+---@field response string The answer so far, without narration before tool calls
 ---@field type string? Caller defined type to determine if this task belongs to caller
 ---@field cancel_agent fun() Cancels this task's agent. Safe to call more than once.
 ---@field close fun() Tears down selection and decoration. Safe to call twice
@@ -26,6 +28,7 @@ local M = {}
 ---task cannot be scheduled
 ---@field decoration? ai.decoration.Opts drawn for as long as the task lives
 ---@field type? string caller defined type
+---@field prompt? string what the user asked, defaults to text
 
 ---@class ai.task.PromptHandlers
 ---@field on_text? fun(task: ai.Task, text: string, first: boolean) answer chunk, first is true when the answer starts or restarts after a tool call
@@ -39,6 +42,10 @@ local M = {}
 --- Agent id -> Task queue
 ---@type table<integer, ai.Queue<ai.Task>>
 local task_queues = {}
+
+--- Agent -> started tasks, oldest first. Weak so deleted agents are collected
+---@type table<ai.Agent, ai.Task[]>
+local histories = setmetatable({}, { __mode = "k" })
 
 ---@param q ai.Queue<ai.Task>
 local function update_queue_pos_virt_lines(q)
@@ -128,6 +135,8 @@ function M.schedule(text, access, handlers, opts)
 		{
 			selection = selection,
 			decoration_opts = decoration_opts,
+			prompt = opts.prompt or text,
+			location = ("%s:%d"):format(vim.fn.expand("%:."), vim.fn.line(".")),
 			response = "",
 			type = opts.type,
 		}
@@ -225,13 +234,16 @@ function M.schedule(text, access, handlers, opts)
 			task.decoration_opts.virt_lines = original_virt_lines or {}
 			task.decoration_opts.spin = original_spin or false
 		end
+		histories[agent] = histories[agent] or {}
+		table.insert(histories[agent], task)
 		agent.prompt(
 			text,
 			access,
 			vim.tbl_extend("force", handlers, {
-				on_text = function(...)
+				on_text = function(chunk, first)
+					task.response = (first and "" or task.response) .. chunk
 					if handlers.on_text then
-						handlers.on_text(task, ...)
+						handlers.on_text(task, chunk, first)
 					end
 				end,
 				on_thought = function(...)
@@ -272,6 +284,12 @@ function M.schedule(text, access, handlers, opts)
 	end
 
 	return task
+end
+
+---@param agent ai.Agent
+---@return ai.Task[] tasks The agent's started tasks, oldest first
+function M.history(agent)
+	return histories[agent] or {}
 end
 
 ---@return ai.Task? task The task of the outermost selection under the cursor

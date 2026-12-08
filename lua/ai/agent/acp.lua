@@ -35,17 +35,6 @@ function M.init(opts, ready_cb, exit_cb, on_status)
 	local chunk_count = 0 -- keep track of the number or chunks
 	local status -- initializing, idle, running, done, dead
 
-	---@class ai.HistoryChunk
-	---@field role "user"|"agent"|"thought"|"tool"
-	---@field text string
-
-	---@type ai.HistoryChunk[]
-	local history = {}
-
-	local function record(role, text)
-		history[#history + 1] = { role = role, text = text }
-	end
-
 	local function set_status(new)
 		if new ~= status then
 			status = new
@@ -68,16 +57,13 @@ function M.init(opts, ready_cb, exit_cb, on_status)
 		-- an empty first chunk would clear the answer with nothing to show
 		if kind == "agent_message_chunk" and is_text and content.text ~= "" then
 			chunk_count = chunk_count + 1
-			record("agent", content.text)
 			emit("on_text", content.text, chunk_count == 1)
 		elseif kind == "agent_thought_chunk" and is_text then
-			record("thought", content.text)
 			emit("on_thought", content.text)
 		elseif kind == "tool_call" or kind == "tool_call_update" then
+			-- text before a tool call is narration, the answer comes after
 			if kind == "tool_call" then
-				-- text before a tool call is narration, the answer comes after
 				chunk_count = 0
-				record("tool", update.title)
 			end
 			emit("on_tool", update)
 		end
@@ -183,7 +169,6 @@ function M.init(opts, ready_cb, exit_cb, on_status)
 				finish_turn()
 				return handlers.done(nil, mode_err)
 			end
-			record("user", text)
 			client.request("session/prompt", {
 				sessionId = session_id,
 				prompt = { { type = "text", text = text } },
@@ -216,7 +201,6 @@ function M.init(opts, ready_cb, exit_cb, on_status)
 	---@field cancel fun() stop the current stream
 	---@field stop fun() shut the agent process down
 	---@field status fun(): "initializing"|"idle"|"running"|"done"|"dead"
-	---@field history ai.HistoryChunk[] the session so far, the running turn included
 
 	---@type ai.Agent
 	local agent = {
@@ -224,7 +208,6 @@ function M.init(opts, ready_cb, exit_cb, on_status)
 		cancel = cancel,
 		stop = stop,
 		status = get_status,
-		history = history,
 	}
 
 	client = rpc.init(opts.cmd, opts.env, on_msg, function(code, signal)

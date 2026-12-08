@@ -34,7 +34,7 @@ KEYMAPS                                                         *ai-keymaps*
 <leader>ai      Implement selection or line as prompt.
 <leader>air     Implement and cut the prompt.
 <leader>ax      Explain in virtual text. Again opens a float.
-<leader>ah      Show the selected agent's session in a float.
+<leader>ah      Show the selected agent's prompts and answers in a float.
 <C-c>           Cancel agent under cursor.
 
 With `keymaps = false`, map these yourself:

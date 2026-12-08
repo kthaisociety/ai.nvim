@@ -24,5 +24,5 @@ return function()
 			end
 			t.close()
 		end,
-	})
+	}, { prompt = text })
 end
