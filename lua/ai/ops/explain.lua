@@ -10,12 +10,16 @@ local text = require("ai.ui.text")
 local TYPE = "explain"
 local PREVIEW_LINES = 4
 
+---Task -> its full response float
+local floats = setmetatable({}, { __mode = "k" })
+
 ---Explains the selection in virtual lines. On an existing explanation,
 ---opens the full response in a floating window
 return function()
 	local existing = task.get_from_cursor()
 	if existing and existing.type == TYPE then
-		float.open(vim.split(existing.response, "\n"), TYPE)
+		local _, win = float.open(vim.split(existing.response, "\n"), TYPE)
+		floats[existing] = win
 		return
 	end
 
@@ -64,6 +68,12 @@ return function()
 				if err then
 					vim.notify(err.message, vim.log.levels.ERROR)
 					t.close()
+				end
+			end,
+			on_close = function(t)
+				local win = floats[t]
+				if win and vim.api.nvim_win_is_valid(win) then
+					vim.api.nvim_win_close(win, true)
 				end
 			end,
 		},
