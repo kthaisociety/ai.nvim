@@ -44,6 +44,10 @@ local M = {}
 ---@type table<integer, ai.Queue<ai.Task>>
 local task_queues = {}
 
+-- Agent id -> Running task
+---@type table<integer, ai.Task>
+local running_tasks = {}
+
 --- Agent -> started tasks, oldest first. Weak so deleted agents are collected
 ---@type table<ai.Agent, ai.Task[]>
 local histories = setmetatable({}, { __mode = "k" })
@@ -96,6 +100,12 @@ local function task_queue_pop(agent_id)
 	return task
 end
 
+---@param agent_id integer
+---@return ai.Task? task Running task
+function M.get_active_task(agent_id)
+	return running_tasks[agent_id]
+end
+
 ---@param task ai.Task
 local function remove_task_from_queue(task)
 	local q = task_queues[task._agent_id]
@@ -133,14 +143,14 @@ function M.schedule(text, access, handlers, opts)
 	local selection = opts.selection
 	local decoration_opts = opts.decoration
 	local task = --[[@as ai.Task]]
-		{
-			selection = selection,
-			decoration_opts = decoration_opts,
-			prompt = opts.prompt or text,
-			location = ("%s:%d"):format(vim.fn.expand("%:."), vim.fn.line(".")),
-			response = "",
-			type = opts.type,
-		}
+	{
+		selection = selection,
+		decoration_opts = decoration_opts,
+		prompt = opts.prompt or text,
+		location = ("%s:%d"):format(vim.fn.expand("%:."), vim.fn.line(".")),
+		response = "",
+		type = opts.type,
+	}
 
 	local agent
 	-- a finished or rejected turn must not cancel the agent's next turn
@@ -179,6 +189,7 @@ function M.schedule(text, access, handlers, opts)
 				selection_lib.release(selection)
 			end
 			registry.remove(task)
+			running_tasks[task._agent_id] = nil
 			remove_task_from_queue(task)
 		end
 		task.cancel_agent()
@@ -230,6 +241,7 @@ function M.schedule(text, access, handlers, opts)
 		end
 		started = true
 		remove_task_from_queue(task)
+		running_tasks[task._agent_id] = task
 		if queued and task.decoration_opts then
 			-- the position text is stale the moment the turn starts
 			task.decoration_opts.virt_lines = original_virt_lines or {}
