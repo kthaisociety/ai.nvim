@@ -189,7 +189,9 @@ function M.schedule(text, access, handlers, opts)
 				selection_lib.release(selection)
 			end
 			registry.remove(task)
-			running_tasks[task._agent_id] = nil
+			if running_tasks[task._agent_id] then
+				running_tasks[task._agent_id] = nil
+			end
 			remove_task_from_queue(task)
 		end
 		task.cancel_agent()
