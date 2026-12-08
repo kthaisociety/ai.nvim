@@ -61,6 +61,7 @@ harness = {
 | `<leader>ai` | Implement selection or line as prompt |
 | `<leader>air` | Implement and cut the prompt |
 | `<leader>ax` | Explain, again to open a float |
+| `<leader>ah` | Show the selected agent's session |
 | `<C-c>` | Cancel agent under cursor |
 
 See `:help ai.nvim`.
