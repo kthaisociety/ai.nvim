@@ -31,6 +31,7 @@ local M = {}
 ---@field prompt? string what the user asked, defaults to text
 
 ---@class ai.task.PromptHandlers
+---@field on_start? fun(task: ai.Task) the turn is about to be sent, after any wait in the queue
 ---@field on_text? fun(task: ai.Task, text: string, first: boolean) answer chunk, first is true when the answer starts or restarts after a tool call
 ---@field on_thought? fun(task: ai.Task, text: string) reasoning chunk
 ---@field on_tool? fun(task: ai.Task, tool: table) tool call started or updated
@@ -236,6 +237,9 @@ function M.schedule(text, access, handlers, opts)
 		end
 		histories[agent] = histories[agent] or {}
 		table.insert(histories[agent], task)
+		if handlers.on_start then
+			handlers.on_start(task)
+		end
 		agent.prompt(
 			text,
 			access,

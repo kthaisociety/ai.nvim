@@ -15,6 +15,14 @@ return function(cut)
 		prompt.coalesce({ sel.text, templates.implement, context.location() }),
 		"write",
 		{
+			on_start = function()
+				-- the agent edits the file on disk
+				if vim.api.nvim_buf_is_valid(sel.buffer) then
+					vim.api.nvim_buf_call(sel.buffer, function()
+						vim.cmd("silent! update")
+					end)
+				end
+			end,
 			done = function(t, _, err)
 				-- the agent writes to disk, not to buffers
 				vim.cmd.checktime()
