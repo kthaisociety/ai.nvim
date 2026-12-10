@@ -1,4 +1,5 @@
 local agent = require("insitu.agent")
+local state = require("insitu.agent.state")
 local ops = require("insitu.ops")
 
 local M = {}
@@ -13,7 +14,7 @@ function M.setup()
 	})
 
 	vim.keymap.set({ "n" }, "<leader>ac", function()
-		local id = tonumber(vim.fn.getcharstr())
+		local id = vim.v.count > 0 and vim.v.count or state.get_selected()
 		if id then
 			ops.cancel(id)
 		end
@@ -45,14 +46,14 @@ function M.setup()
 	})
 
 	vim.keymap.set({ "n" }, "<leader>as", function()
-		local id = tonumber(vim.fn.getcharstr())
+		local id = vim.v.count > 0 and vim.v.count or state.get_selected()
 		if id then
 			agent.select_agent(id)
 		end
 	end, { desc = "(A)gent (S)elect: select an agent by index" })
 
 	vim.keymap.set({ "n" }, "<leader>ad", function()
-		local id = tonumber(vim.fn.getcharstr())
+		local id = vim.v.count > 0 and vim.v.count or state.get_selected()
 		if id then
 			agent.delete_agent(id)
 		end
