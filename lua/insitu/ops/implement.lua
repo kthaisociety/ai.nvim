@@ -4,6 +4,8 @@ local selection = require("insitu.selection")
 local task = require("insitu.task")
 local templates = require("insitu.prompt.templates")
 
+local TYPE = "implement"
+
 ---Carries out the selection as an instruction, editing files directly
 ---@param cut? boolean remove the prompt
 return function(cut)
@@ -32,11 +34,15 @@ return function(cut)
 					selection.cut(sel)
 				end
 				if err then
-					vim.notify(err.message, vim.log.levels.ERROR)
+					vim.notify(
+						err.message,
+						err.refused and vim.log.levels.INFO
+							or vim.log.levels.ERROR
+					)
 				end
 				t.close()
 			end,
 		},
-		{ selection = sel, prompt = sel.text }
+		{ selection = sel, type = TYPE, prompt = sel.text }
 	)
 end

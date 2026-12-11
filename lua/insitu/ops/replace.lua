@@ -4,6 +4,8 @@ local selection = require("insitu.selection")
 local task = require("insitu.task")
 local templates = require("insitu.prompt.templates")
 
+local TYPE = "replace"
+
 ---Streams agent's answer into selection, replacing it
 return function()
 	local sel = selection.create()
@@ -40,7 +42,11 @@ return function()
 					selection.write(sel, sel.text)
 				end
 				if err then
-					vim.notify(err.message, vim.log.levels.ERROR)
+					vim.notify(
+						err.message,
+						err.refused and vim.log.levels.INFO
+							or vim.log.levels.ERROR
+					)
 				end
 				t.close()
 			end,
@@ -57,6 +63,7 @@ return function()
 			-- also closes when undo reverts the stream
 			watch = true,
 			body = { "Agent is rewriting the selection" },
+			type = TYPE,
 			prompt = sel.text,
 		}
 	)

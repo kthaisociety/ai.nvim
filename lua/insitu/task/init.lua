@@ -37,12 +37,17 @@ local M = {}
 ---@field type? string caller defined type
 ---@field prompt? string what the user asked, defaults to text
 
+---@class insitu.task.Error
+---@field message string
+---@field refused boolean? the task never ran: the agent was busy or gone, or
+---the selection was taken. Nothing failed, so it is worth no more than a note
+
 ---@class insitu.task.TaskHandlers
 ---@field on_start? fun(task: insitu.Task) the turn is about to be sent, after any wait in the queue
 ---@field on_text? fun(task: insitu.Task, text: string, first: boolean) answer chunk, first is true when the answer starts or restarts after a tool call
 ---@field on_thought? fun(task: insitu.Task, text: string) reasoning chunk
 ---@field on_tool? fun(task: insitu.Task, tool: table) tool call started or updated
----@field done fun(task: insitu.Task, stop_reason: string?, err: table?) turn finished
+---@field done fun(task: insitu.Task, stop_reason: string?, err: insitu.task.Error?) turn finished
 ---@field detail? fun(task: insitu.Task): string[] the long form of the answer,
 ---shown in a float. Defaults to the whole response
 ---@field on_close? fun(task: insitu.Task) the task is closing, once. Runs while the
@@ -327,7 +332,7 @@ function M.schedule(text, access, handlers, opts)
 
 	local function reject(message)
 		finished = true
-		handlers.done(task, nil, { message = message })
+		handlers.done(task, nil, { message = message, refused = true })
 		-- no task owns the selection now, so nothing else would release it
 		if selection then
 			selection_lib.release(selection)
@@ -335,7 +340,7 @@ function M.schedule(text, access, handlers, opts)
 	end
 
 	if not can_start_task(selection) then
-		reject("a task already exist within selection")
+		reject("a task already exists within the selection")
 		return nil
 	end
 

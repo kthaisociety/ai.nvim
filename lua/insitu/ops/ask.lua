@@ -3,6 +3,8 @@ local prompt = require("insitu.prompt")
 local selection = require("insitu.selection")
 local task = require("insitu.task")
 
+local TYPE = "ask"
+
 ---Asks for a prompt on the command line, with the cursor location as context
 return function()
 	if selection.in_float() then
@@ -20,9 +22,12 @@ return function()
 	task.schedule(prompt.coalesce({ context.location(), text }), "write", {
 		done = function(t, _, err)
 			if err then
-				vim.notify(err.message, vim.log.levels.ERROR)
+				vim.notify(
+					err.message,
+					err.refused and vim.log.levels.INFO or vim.log.levels.ERROR
+				)
 			end
 			t.close()
 		end,
-	}, { prompt = text })
+	}, { type = TYPE, prompt = text })
 end

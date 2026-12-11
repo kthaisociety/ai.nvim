@@ -12,12 +12,6 @@ local PREVIEW_LINES = 4
 ---Explains the selection in virtual lines. The full response is a <leader>ad
 ---away
 return function()
-	-- a second explanation of the same text would only be refused
-	local existing = task.get_from_cursor()
-	if existing and existing.type == TYPE then
-		return
-	end
-
 	local sel = selection.create()
 	if not sel then
 		return
@@ -50,7 +44,11 @@ return function()
 			done = function(t, _, err)
 				-- remove explanation if task fails
 				if err then
-					vim.notify(err.message, vim.log.levels.ERROR)
+					vim.notify(
+						err.message,
+						err.refused and vim.log.levels.INFO
+							or vim.log.levels.ERROR
+					)
 					t.close()
 				end
 			end,
