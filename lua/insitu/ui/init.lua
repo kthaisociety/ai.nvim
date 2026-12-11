@@ -9,6 +9,9 @@ local M = {}
 function M.setup()
 	highlight.setup()
 
+	-- the selection's color is mixed from the theme's own, so mix it again
+	vim.api.nvim_create_autocmd("ColorScheme", { callback = highlight.setup })
+
 	state.subscribe(indicator.render)
 	state.subscribe_select(indicator.redraw)
 

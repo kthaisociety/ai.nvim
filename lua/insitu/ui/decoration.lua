@@ -1,54 +1,168 @@
 local config = require("insitu.config")
 local mark = require("insitu.selection.mark")
 local spinner_frames = require("insitu.ui.spinner")
+local text = require("insitu.ui.text")
 
 local namespace = vim.api.nvim_create_namespace("insitu.decoration")
 
+local SEPARATOR = " · "
+
+local SELECTION_HL = "Insitu_selection"
+local STATUS_HL = "Insitu_status"
+local BODY_HL = "Insitu_body"
+
 local M = {}
 
----@class insitu.decoration.Opts
----@field spin boolean
----@field virt_lines string[]
----@field force_virt_lines boolean
+---What the decoration draws. The task owns every field but body, which the
+---operation owns
+---@class insitu.decoration.State
+---@field agent integer? the agent the task runs on
+---@field op string? the operation the task carries out, i.e. explain
+---@field status ("queued"|"running"|"done"|"cancelled")? where the task stands
+---@field queue_pos integer? place in the agent's queue, while queued
+---@field activity string? what the agent is doing right now, i.e. a tool call
+---@field body string[]? lines the operation owns, i.e. a preview of the answer
+
+---Where the task stands, when that is not plain to see: a running task has
+---its spinner, and a task that has stopped spinning is done
+---@param state insitu.decoration.State
+---@return string? status nil unless the task waits in the queue, or was cancelled
+local function status_text(state)
+	-- a turn that stopped without an answer looks just like one that finished
+	if state.status == "cancelled" then
+		return "cancelled"
+	end
+	if state.status ~= "queued" then
+		return nil
+	end
+	if (state.queue_pos or 1) <= 1 then
+		return "next up"
+	end
+	-- the task at the front waits on the running turn, so the count includes it
+	return ("waiting, %d ahead"):format(state.queue_pos)
+end
+
+---@param segments (string?)[] nil segments are dropped
+---@return string
+local function join(segments)
+	return table.concat(
+		vim.tbl_filter(function(segment)
+			return segment ~= nil
+		end, segments),
+		SEPARATOR
+	)
+end
+
+---The status line, cut down to the width. The agent goes first, then the
+---operation: what the task is doing is what a glance needs most
+---@param state insitu.decoration.State
+---@param width integer
+---@return string? line nil when there is nothing to say
+local function status_line(state, width)
+	local agent = state.agent and ("agent " .. state.agent)
+	local op = state.op
+	local status = status_text(state)
+	local activity = state.activity and vim.trim(state.activity)
+	if activity == "" then
+		activity = nil
+	end
+	local tail = join({ status, activity })
+	if tail == "" then
+		tail = nil
+	end
+	-- widest first, each one drops the least useful segment left
+	for _, segments in ipairs({
+		{ agent, op, tail },
+		{ op, tail },
+		{ tail },
+	}) do
+		local line = join(segments)
+		if vim.api.nvim_strwidth(line) <= width then
+			return line ~= "" and line or nil
+		end
+	end
+	if not activity then
+		return text.truncate(tail or "", width)
+	end
+	-- only the activity has no bound on its length, so it takes the cut
+	local fixed = status and (status .. SEPARATOR) or ""
+	local left = width - vim.api.nvim_strwidth(fixed)
+	if left < 2 then
+		return text.truncate(tail or "", width)
+	end
+	return fixed .. text.truncate(activity, left)
+end
 
 ---Highlights the selection, with a spinner before it
 ---@param selection insitu.Selection
----@param opts_supplier fun(): insitu.decoration.Opts supplier of options to use next frame
+---@param state_supplier fun(): insitu.decoration.State supplier of the state to draw next frame
 ---@return fun() release removes the spinner and the highlight
-function M.highlight(selection, opts_supplier)
+function M.highlight(selection, state_supplier)
 	local buffer = selection.buffer
 	-- the timer also moves the highlight to follow the selection
 	local timer = vim.uv.new_timer()
 	local id
 	local header_id
 	local tail_id
-	local i = 0
+	local i = 1
+	-- what the last frame drew, so an unchanged frame is not drawn again
+	local drawn
 
 	-- set_extmark with an id replaces all options, so pass all of them
 	local function draw()
-		local opts = opts_supplier()
+		local state = state_supplier() or {}
 		local pos = mark.get(selection)
 		if not pos then
 			return
 		end
-		if i == 0 or config.get().animations then
+		local spin = state.status == "running"
+		if spin and config.get().animations then
 			i = i % #spinner_frames + 1
 		end
-		local spinner = opts.spin and spinner_frames[i] or ""
-		local show_virt_lines = config.get().decoration_virt_lines
-		local has_virt_lines = #opts.virt_lines > 0
-			and (show_virt_lines or opts.force_virt_lines)
-		-- config decides if spinner is on the first virtual line, or around the selection
-		local wrap = not show_virt_lines and spinner ~= ""
+		local spinner = spin and spinner_frames[i] or ""
+		---@type [string, string][]
+		local lines = {}
+		if config.get().decoration_virt_lines then
+			-- the spinner leads the first line only, and nothing indents the rest
+			local lead = spinner ~= "" and (spinner .. " ") or ""
+			local width = text.text_area_width(buffer)
+			local status =
+				status_line(state, width - vim.api.nvim_strwidth(lead))
+			if status then
+				lines[1] = { lead .. status, STATUS_HL }
+			end
+			for _, line in ipairs(state.body or {}) do
+				lines[#lines + 1] = { line, BODY_HL }
+			end
+		end
+		-- with no line to lead, the spinner sits around the selection instead
+		local wrap = #lines == 0 and spinner ~= ""
+		local frame = table.concat({
+			table.concat(
+				vim.tbl_map(function(line)
+					return line[1]
+				end, lines),
+				"\n"
+			),
+			spinner,
+			pos[1],
+			pos[2],
+			pos[3].end_row,
+			pos[3].end_col,
+		}, "\0")
+		if frame == drawn then
+			return
+		end
+		drawn = frame
 		id = vim.api.nvim_buf_set_extmark(buffer, namespace, pos[1], pos[2], {
 			id = id,
 			end_row = pos[3].end_row,
 			end_col = pos[3].end_col,
-			hl_group = "DiffAdd",
+			hl_group = SELECTION_HL,
 			priority = 100,
 			right_gravity = false,
 			end_right_gravity = false,
-			virt_text = { { wrap and spinner .. " " or "", "DiffAdd" } },
+			virt_text = { { wrap and spinner .. " " or "", STATUS_HL } },
 			virt_text_pos = "inline",
 		})
 		if wrap then
@@ -59,7 +173,7 @@ function M.highlight(selection, opts_supplier)
 				pos[3].end_col,
 				{
 					id = tail_id,
-					virt_text = { { " " .. spinner, "DiffAdd" } },
+					virt_text = { { " " .. spinner, STATUS_HL } },
 					virt_text_pos = "inline",
 				}
 			)
@@ -67,24 +181,21 @@ function M.highlight(selection, opts_supplier)
 			pcall(vim.api.nvim_buf_del_extmark, buffer, namespace, tail_id)
 			tail_id = nil
 		end
-		if has_virt_lines then
+		if #lines > 0 then
 			-- virt_lines above the first line are hidden, so go below instead
 			local above = pos[1] > 0
 			local row = above and pos[1] or pos[3].end_row
-			-- the spinner leads the first line only, and nothing indents the rest
-			local lines = {}
-			for n, line in ipairs(opts.virt_lines) do
-				if n == 1 and show_virt_lines and spinner ~= "" then
-					line = spinner .. " " .. line
-				end
-				lines[n] = { { line, "DiffAdd" } }
-			end
 			header_id =
 				vim.api.nvim_buf_set_extmark(buffer, namespace, row, 0, {
 					id = header_id,
-					virt_lines = lines,
+					virt_lines = vim.tbl_map(function(line)
+						return { line }
+					end, lines),
 					virt_lines_above = above,
 				})
+		elseif header_id then
+			pcall(vim.api.nvim_buf_del_extmark, buffer, namespace, header_id)
+			header_id = nil
 		end
 	end
 

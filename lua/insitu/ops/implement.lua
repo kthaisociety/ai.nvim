@@ -23,10 +23,12 @@ return function(cut)
 					end)
 				end
 			end,
-			done = function(t, _, err)
+			done = function(t, stop_reason, err)
 				-- the agent writes to disk, not to buffers
 				vim.cmd.checktime()
-				if cut and not selection.is_empty(sel) then
+				-- a stopped turn never carried the prompt out
+				local stopped = err or stop_reason == "cancelled"
+				if cut and not stopped and not selection.is_empty(sel) then
 					selection.cut(sel)
 				end
 				if err then
