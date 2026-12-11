@@ -64,4 +64,56 @@ function M.wrap_to_lines(text, width, max_lines)
 	return lines
 end
 
+---Cuts the text down to the display width, marking the cut with an ellipsis
+---@param text string
+---@param width integer
+---@return string
+function M.truncate(text, width)
+	if width <= 0 then
+		return ""
+	end
+	if vim.api.nvim_strwidth(text) <= width then
+		return text
+	end
+	local out = ""
+	for i = 0, vim.fn.strchars(text) - 1 do
+		-- the ellipsis takes a cell of its own
+		local char = vim.fn.strcharpart(text, i, 1)
+		if vim.api.nvim_strwidth(out .. char) > width - 1 then
+			break
+		end
+		out = out .. char
+	end
+	return out .. "…"
+end
+
+---Wraps whole lines to the width, keeping each line's indentation. Fenced
+---code blocks are left alone, breaking them up would change what they show
+---@param lines string[]
+---@param width integer
+---@return string[]
+function M.wrap_lines(lines, width)
+	local out = {}
+	local in_fence = false
+	for _, line in ipairs(lines) do
+		if line:match("^%s*```") then
+			in_fence = not in_fence
+			out[#out + 1] = line
+		elseif in_fence or vim.api.nvim_strwidth(line) <= width then
+			out[#out + 1] = line
+		else
+			local indent = line:match("^%s*")
+			-- a list item hangs under its own text, not under its marker
+			local marker = line:match("^%s*[-*+]%s+")
+				or line:match("^%s*%d+[.)]%s+")
+			local hang = marker and (" "):rep(#marker) or indent
+			local wrapped = M.wrap_to_lines(line, math.max(width - #hang, 1))
+			for n, part in ipairs(wrapped) do
+				out[#out + 1] = (n == 1 and indent or hang) .. part
+			end
+		end
+	end
+	return out
+end
+
 return M

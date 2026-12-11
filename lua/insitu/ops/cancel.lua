@@ -1,16 +1,13 @@
 local task = require("insitu.task")
 
----Closes the task under the cursor
----@param agent_id integer?
+---Cancel the agent's currently running task
+---@param agent_id integer
 return function(agent_id)
-	local t
-	if agent_id then
-		t = task.get_active_task(agent_id)
-	else
-		t = task.get_from_cursor()
-	end
+	--TODO: decide if cancelling pauses the agent's task queue
+	local t = task.get_active_task(agent_id)
 	if t then
-		t.close()
+		-- the task stays, with whatever the agent managed to answer
+		t.cancel_agent()
 	else
 		vim.notify("No agent to cancel", vim.log.levels.INFO)
 	end

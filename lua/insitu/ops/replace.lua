@@ -11,16 +11,9 @@ return function()
 		return
 	end
 
-	---@type insitu.decoration.Opts
-	local dec_ops = {
-		virt_lines = { "Agent is rewriting the selection" },
-		force_virt_lines = false,
-		spin = true,
-	}
-
 	local finished = false
 
-	local running = task.schedule(
+	task.schedule(
 		prompt.coalesce({
 			sel.text,
 			templates.replace,
@@ -38,11 +31,15 @@ return function()
 				end
 				selection.write(sel, text, true)
 			end,
-			done = function(t, _, err)
+			done = function(t, stop_reason, err)
 				finished = true
-				-- after a delete the error is the cancel, nothing to restore
-				if err and not selection.is_empty(sel) then
+				-- a half written answer is no better than none, and after a
+				-- delete there is nothing to restore
+				local stopped = err or stop_reason == "cancelled"
+				if stopped and not selection.is_empty(sel) then
 					selection.write(sel, sel.text)
+				end
+				if err then
 					vim.notify(err.message, vim.log.levels.ERROR)
 				end
 				t.close()
@@ -54,15 +51,13 @@ return function()
 				end
 			end,
 		},
-		{ selection = sel, decoration = dec_ops, prompt = sel.text }
+		{
+			selection = sel,
+			decoration = true,
+			-- also closes when undo reverts the stream
+			watch = true,
+			body = { "Agent is rewriting the selection" },
+			prompt = sel.text,
+		}
 	)
-
-	if not running then
-		return
-	end
-
-	-- also fires when undo reverts the stream
-	selection.watch(sel, function()
-		running.close()
-	end)
 end
