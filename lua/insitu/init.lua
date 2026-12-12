@@ -1,3 +1,4 @@
+local commands = require("insitu.commands")
 local config = require("insitu.config")
 local keymaps = require("insitu.keymaps")
 local ui = require("insitu.ui")
@@ -9,6 +10,9 @@ function M.setup(opts)
 	ui.setup()
 	if cfg.keymaps then
 		keymaps.setup()
+	end
+	if cfg.commands then
+		commands.setup()
 	end
 end
 

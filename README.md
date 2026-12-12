@@ -39,6 +39,7 @@ Defaults:
   task_body_lines = 1, -- lines of the answer shown inline, 1 to 4
   hints = true,
   keymaps = true, -- false to map require("insitu.ops") yourself
+  commands = true, -- false to skip the :Insitu commands
 }
 ```
 
