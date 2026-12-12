@@ -73,6 +73,7 @@ function M.setup()
 	})
 
 	vim.keymap.set({ "n" }, "<leader>ah", ops.history, {
+		-- TODO: Should be able to show other agent's history with vim.v.count
 		desc = "(A)gent (H)istory: Show the selected agent's prompts and answers in a floating window. Again to focus it.",
 	})
 end

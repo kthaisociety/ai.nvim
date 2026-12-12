@@ -35,8 +35,9 @@ Defaults:
   effort = "high", -- nil uses the model default
   animations = true,
   indicator_order = "created", -- or "id"
-  decoration_virt_lines = false,
-  hints = false,
+  show_task_status = true,
+  task_body_lines = 1, -- lines of the answer shown inline, 1 to 4
+  hints = true,
   keymaps = true, -- false to map require("insitu.ops") yourself
 }
 ```
@@ -55,8 +56,9 @@ harness = {
 |------|--------|
 | `<leader>a` | Ask an agent |
 | `<leader>an` | New agent |
-| `<leader>as{n}` | Select agent `n` |
-| `<leader>ad{n}` | Delete agent `n` |
+| `{n}<leader>as` | Select agent `n` |
+| `{n}<leader>ac` | Select agent `n` |
+| `{n}<leader>aD` | Delete agent `n` |
 | `<leader>ar` | Replace selection or line |
 | `<leader>ai` | Implement selection or line as prompt |
 | `<leader>air` | Implement and cut the prompt |

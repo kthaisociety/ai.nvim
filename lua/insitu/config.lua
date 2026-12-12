@@ -6,8 +6,9 @@ M.defaults = {
 	effort = "high",
 	animations = true,
 	indicator_order = "created",
-	decoration_virt_lines = true,
-	hints = false,
+	show_task_status = true,
+	task_body_lines = 1,
+	hints = true,
 	keymaps = true,
 }
 
@@ -17,6 +18,8 @@ local cfg = vim.deepcopy(M.defaults)
 -- just overrides defaults for now
 function M.setup(opts)
 	cfg = vim.tbl_extend("force", M.defaults, opts or {})
+	-- more than a few lines of an answer belong in the detail float
+	cfg.task_body_lines = math.min(math.max(cfg.task_body_lines, 1), 4)
 	return cfg
 end
 

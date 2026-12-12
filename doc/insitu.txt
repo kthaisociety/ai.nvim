@@ -11,7 +11,8 @@ SETUP                                                             *insitu-setup*
       effort = "high",
       animations = true,
       indicator_order = "created",   -- or "id"
-      decoration_virt_lines = false, -- responses as virtual lines
+      show_task_status = true,       -- agent, operation and activity
+      task_body_lines = 1,           -- lines of the answer shown, 1 to 4
       hints = false,                 -- usage hints in explanations
       keymaps = true,                -- see |insitu-keymaps|
     })

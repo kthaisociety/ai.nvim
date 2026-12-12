@@ -32,8 +32,6 @@ local M = {}
 ---task lives. Needs a selection
 ---@field watch? boolean close the task once the selection's text is deleted,
 ---or the write to it undone. Needs a selection
----@field body? string[] the decoration's first body lines, until the operation
----replaces them
 ---@field type? string caller defined type
 ---@field prompt? string what the user asked, defaults to text
 
@@ -240,7 +238,7 @@ function M.schedule(text, access, handlers, opts)
 	local task = --[[@as insitu.Task]]
 		{
 			selection = selection,
-			state = { op = opts.type, body = opts.body or {} },
+			state = { op = opts.type, body = {} },
 			prompt = opts.prompt or text,
 			location = ("%s:%d"):format(vim.fn.expand("%:."), vim.fn.line(".")),
 			response = "",

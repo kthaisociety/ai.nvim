@@ -62,7 +62,6 @@ return function()
 			decoration = true,
 			-- also closes when undo reverts the stream
 			watch = true,
-			body = { "Agent is rewriting the selection" },
 			type = TYPE,
 			prompt = sel.text,
 		}

@@ -7,6 +7,9 @@ local namespace = vim.api.nvim_create_namespace("insitu.decoration")
 
 local SEPARATOR = " · "
 
+-- how to read the rest of a body that does not fit its line
+local MORE_HINT = " (<leader>ad for more)"
+
 local SELECTION_HL = "Insitu_selection"
 local STATUS_HL = "Insitu_status"
 local BODY_HL = "Insitu_body"
@@ -93,6 +96,38 @@ local function status_line(state, width)
 	return fixed .. text.truncate(activity, left)
 end
 
+---The body, wrapped to the lines it is allowed. The whole of it is a float
+---away, so the last line says that there is more rather than going on
+---@param body string[]? lines the operation wrote
+---@param width integer
+---@param max integer how many lines the body may take
+---@return string[]? lines nil when the operation wrote nothing
+local function body_lines(body, width, max)
+	local written = vim.tbl_filter(function(line)
+		return vim.trim(line) ~= ""
+	end, body or {})
+	if #written == 0 then
+		return nil
+	end
+	local wrapped =
+		text.wrap_to_lines(table.concat(written, "\n"), width, max + 1)
+	local lines = vim.list_slice(wrapped, 1, max)
+	if #wrapped <= max then
+		return lines
+	end
+	local last = lines[#lines]
+	if not config.get().hints then
+		-- there is more to read, without saying how to get at it
+		lines[#lines] = text.truncate(last .. " …", width)
+		return lines
+	end
+	local room = width - vim.api.nvim_strwidth(MORE_HINT)
+	-- a hint that leaves no room for the body itself says nothing
+	lines[#lines] = room < 8 and text.truncate(last, width)
+		or text.truncate(last, room) .. MORE_HINT
+	return lines
+end
+
 ---Highlights the selection, with a spinner before it
 ---@param selection insitu.Selection
 ---@param state_supplier fun(): insitu.decoration.State supplier of the state to draw next frame
@@ -122,21 +157,41 @@ function M.highlight(selection, state_supplier)
 		local spinner = spin and spinner_frames[i] or ""
 		---@type [string, string][]
 		local lines = {}
-		if config.get().decoration_virt_lines then
-			-- the spinner leads the first line only, and nothing indents the rest
-			local lead = spinner ~= "" and (spinner .. " ") or ""
-			local width = text.text_area_width(buffer)
+		local width = text.text_area_width(buffer)
+		local show_status = config.get().show_task_status
+		-- the spinner leads the status line, and nothing indents the rest
+		local lead = (show_status and spinner ~= "") and (spinner .. " ") or ""
+		if show_status then
 			local status =
 				status_line(state, width - vim.api.nvim_strwidth(lead))
 			if status then
 				lines[1] = { lead .. status, STATUS_HL }
 			end
-			for _, line in ipairs(state.body or {}) do
-				lines[#lines + 1] = { line, BODY_HL }
-			end
 		end
-		-- with no line to lead, the spinner sits around the selection instead
-		local wrap = #lines == 0 and spinner ~= ""
+		-- the answer in short is the point of the decoration, so it is drawn
+		-- whether or not the status line is
+		local lead_body = #lines == 0 and lead or ""
+		local body = body_lines(
+			state.body,
+			width - vim.api.nvim_strwidth(lead_body),
+			config.get().task_body_lines
+		)
+		for n, line in ipairs(body or {}) do
+			lines[#lines + 1] =
+				{ (n == 1 and lead_body or "") .. line, BODY_HL }
+		end
+		-- with no status line to lead, the spinner sits around the selection,
+		-- and the queue position has nowhere else to go
+		local wrap
+		if not show_status then
+			wrap = state.status == "queued" and ("Q" .. (state.queue_pos or 1))
+				or spinner
+		elseif #lines == 0 then
+			wrap = spinner
+		end
+		if wrap == "" then
+			wrap = nil
+		end
 		local frame = table.concat({
 			table.concat(
 				vim.tbl_map(function(line)
@@ -144,7 +199,7 @@ function M.highlight(selection, state_supplier)
 				end, lines),
 				"\n"
 			),
-			spinner,
+			wrap or spinner,
 			pos[1],
 			pos[2],
 			pos[3].end_row,
@@ -162,7 +217,7 @@ function M.highlight(selection, state_supplier)
 			priority = 100,
 			right_gravity = false,
 			end_right_gravity = false,
-			virt_text = { { wrap and spinner .. " " or "", STATUS_HL } },
+			virt_text = { { wrap and (wrap .. " ") or "", STATUS_HL } },
 			virt_text_pos = "inline",
 		})
 		if wrap then
@@ -173,7 +228,7 @@ function M.highlight(selection, state_supplier)
 				pos[3].end_col,
 				{
 					id = tail_id,
-					virt_text = { { " " .. spinner, STATUS_HL } },
+					virt_text = { { " " .. wrap, STATUS_HL } },
 					virt_text_pos = "inline",
 				}
 			)
